@@ -1,40 +1,119 @@
+
 name: Build Bayanihan Ready PH APK
+
 on:
   workflow_dispatch:
   push:
     branches: [main]
+
 permissions:
   contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout source
+      - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Setup Node
+
+      - name: Check project files
+        run: |
+          test -f package.json
+          test -f capacitor.config.json
+          test -f a_bright_modern_vector_style_app_icon_logo_for.png
+
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: 20
+
       - name: Install dependencies
         run: npm install
+
       - name: Build website assets
         run: npm run build
-      - name: Generate Android project
-        run: npx cap add android
-      - name: Sync web assets to Android
-        run: npx cap sync android
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Sync Android
+        run: npx cap sync android
+
+      - name: Generate app icons
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+
+          ICON="a_bright_modern_vector_style_app_icon_logo_for.png"
+          RES="android/app/src/main/res"
+
+          # Legacy launcher icons
+          for spec in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
+            set -- $spec
+            density="$1"
+            size="$2"
+            mkdir -p "$RES/mipmap-$density"
+
+            convert "$ICON" \
+              -resize "${size}x${size}^" \
+              -gravity center \
+              -extent "${size}x${size}" \
+              "$RES/mipmap-$density/ic_launcher.png"
+
+            cp "$RES/mipmap-$density/ic_launcher.png" \
+              "$RES/mipmap-$density/ic_launcher_round.png"
+          done
+
+          # Adaptive icon foreground sizes (108 dp per density)
+          for spec in "mdpi 108" "hdpi 162" "xhdpi 216" "xxhdpi 324" "xxxhdpi 432"; do
+            set -- $spec
+            density="$1"
+            size="$2"
+
+            convert "$ICON" \
+              -resize "80%x80%" \
+              -gravity center \
+              -background none \
+              -extent "${size}x${size}" \
+              "$RES/mipmap-$density/ic_launcher_foreground.png"
+          done
+
+          mkdir -p "$RES/mipmap-anydpi-v26"
+          mkdir -p "$RES/values"
+
+          cat > "$RES/mipmap-anydpi-v26/ic_launcher.xml" <<'EOF'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          EOF
+
+          cp "$RES/mipmap-anydpi-v26/ic_launcher.xml" \
+             "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+
+          cat > "$RES/values/ic_launcher_background.xml" <<'EOF'
+          <resources>
+              <color name="ic_launcher_background">#0757C9</color>
+          </resources>
+          EOF
+
       - name: Build debug APK
-        working-directory: android
-        run: chmod +x gradlew && ./gradlew assembleDebug
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: BayanihanReadyPH-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
