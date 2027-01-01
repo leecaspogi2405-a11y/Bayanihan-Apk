@@ -1,0 +1,6 @@
+{
+  "appId": "ph.bayanihan.ready",
+  "appName": "Bayanihan Ready PH",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}
